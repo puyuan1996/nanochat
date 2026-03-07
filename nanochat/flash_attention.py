@@ -22,6 +22,11 @@ import torch.nn.functional as F
 # =============================================================================
 def _load_flash_attention_3():
     """Try to load Flash Attention 3 (requires Hopper GPU, sm90)."""
+    # Check for offline mode first - avoid any network access
+    import os
+    if os.environ.get('NANOCHAT_OFFLINE_MODE') == '1' or os.environ.get('HF_HUB_OFFLINE') == '1':
+        return None
+
     if not torch.cuda.is_available():
         return None
     try:
@@ -30,10 +35,33 @@ def _load_flash_attention_3():
         # Ada (sm89), Blackwell (sm100) need SDPA fallback until FA3 is recompiled
         if major != 9:
             return None
-        import os
+
         os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
-        from kernels import get_kernel
-        return get_kernel('varunneal/flash-attention-3').flash_attn_interface
+
+        # Add timeout protection for network operations
+        import signal
+
+        def timeout_handler(signum, frame):
+            raise TimeoutError("Loading FA3 kernel timed out (network access required)")
+
+        old_handler = signal.signal(signal.SIGALRM, timeout_handler)
+        signal.alarm(10)  # 10 second timeout
+
+        try:
+            from kernels import get_kernel
+            fa3_interface = get_kernel('varunneal/flash-attention-3').flash_attn_interface
+            signal.alarm(0)  # Cancel timeout
+            signal.signal(signal.SIGALRM, old_handler)
+            return fa3_interface
+        except (ImportError, TimeoutError, Exception) as e:
+            # Failed to load FA3 - will use SDPA fallback
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, old_handler)
+            if isinstance(e, TimeoutError):
+                # Likely offline environment - don't spam logs
+                pass
+            return None
+
     except Exception:
         return None
 

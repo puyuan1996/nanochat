@@ -113,8 +113,17 @@ def evaluate_core(model, tokenizer, device, max_per_task=-1):
     """
     base_dir = get_base_dir()
     eval_bundle_dir = os.path.join(base_dir, "eval_bundle")
-    # Download the eval bundle if needed
+    # Check if eval_bundle exists, download only if in online mode
     if not os.path.exists(eval_bundle_dir):
+        # Check if we're in offline mode
+        offline_mode = os.environ.get('NANOCHAT_OFFLINE_MODE', '').lower() in ('1', 'true', 'yes')
+        if offline_mode:
+            raise FileNotFoundError(
+                f"eval_bundle not found at {eval_bundle_dir}\n"
+                f"Please download it first on a networked machine:\n"
+                f"  bash runs/download_eval_bundle.sh"
+            )
+        # Try to download in online mode
         download_file_with_lock(EVAL_BUNDLE_URL, "eval_bundle.zip", postprocess_fn=place_eval_bundle)
 
     config_path = os.path.join(eval_bundle_dir, "core.yaml")

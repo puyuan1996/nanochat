@@ -3,7 +3,7 @@ name = "nanochat"
 version = "0.1.0"
 description = "the minimal full-stack ChatGPT clone"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.12"
 dependencies = [
     "datasets>=4.0.0",
     "fastapi>=0.117.1",
@@ -26,6 +26,14 @@ dependencies = [
     "wandb>=0.21.3",
     "zstandard>=0.25.0",
 ]
+
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["nanochat*", "scripts*"]
+exclude = ["dev*", "runs*", "tests*", "tmp_doc*", "tasks*"]
 
 [dependency-groups]
 dev = [
