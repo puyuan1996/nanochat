@@ -11,6 +11,15 @@ torchrun --standalone --nproc_per_node=8 -m scripts.chat_sft -- --device-batch-s
 
 import argparse
 import os
+
+# 强制离线模式：在任何导入之前设置环境变量
+if os.environ.get("NANOCHAT_OFFLINE_MODE") or os.environ.get("NANOCHAT_SFT_DATA_DIR"):
+    os.environ["HF_DATASETS_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    print(f"[OFFLINE MODE] HF_DATASETS_OFFLINE={os.environ.get('HF_DATASETS_OFFLINE')}")
+    print(f"[OFFLINE MODE] NANOCHAT_SFT_DATA_DIR={os.environ.get('NANOCHAT_SFT_DATA_DIR')}")
+
 os.environ["PYTORCH_ALLOC_CONF"] = "expandable_segments:True"
 import time
 import wandb

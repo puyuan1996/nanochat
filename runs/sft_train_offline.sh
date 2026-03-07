@@ -23,6 +23,14 @@ HOME="/mnt/shared-storage-user/puyuan/code/nanochat"
 export NANOCHAT_BASE_DIR="$HOME/.cache/nanochat"
 export OMP_NUM_THREADS=1  # 避免多线程竞争
 export NANOCHAT_OFFLINE_MODE=1  # 离线模式
+# 设置 SFT 数据集离线路径
+export NANOCHAT_SFT_DATA_DIR="/mnt/shared-storage-user/puyuan/code/nanochat/.cache/nanochat/sft_data"
+export NUM_GPUS=4
+
+# 强制 HuggingFace datasets 库离线模式
+export HF_DATASETS_OFFLINE=1
+export TRANSFORMERS_OFFLINE=1
+export HF_HUB_OFFLINE=1
 
 current_time=$(date +"%Y%m%d_%H%M%S")
 
@@ -82,23 +90,55 @@ fi
 
 echo "✓ SFT 对话数据已就绪"
 
-# 检查 HuggingFace 数据集缓存
-HF_CACHE_DIR="${HF_DATASETS_CACHE:-$HOME/.cache/huggingface/datasets}"
-SMOLTALK_DIR="$HF_CACHE_DIR/HuggingFaceTB___smol-smoltalk"
+# 检查离线数据集目录
+SFT_DATA_DIR="${NANOCHAT_SFT_DATA_DIR:-$NANOCHAT_BASE_DIR/sft_data}"
 
-if [ ! -d "$SMOLTALK_DIR" ]; then
-    echo "✗ 错误: smol-smoltalk 数据集未找到"
-    echo "  期望位置: $SMOLTALK_DIR"
+echo ""
+echo "检查离线数据集..."
+echo "数据集路径: $SFT_DATA_DIR"
+
+# 检查各个数据集
+MISSING_DATASETS=()
+
+# 1. SmolTalk
+if [ ! -d "$SFT_DATA_DIR/smol-smoltalk" ]; then
+    MISSING_DATASETS+=("smol-smoltalk")
+fi
+
+# 2. MMLU
+if [ ! -d "$SFT_DATA_DIR/mmlu" ]; then
+    MISSING_DATASETS+=("mmlu")
+fi
+
+# 3. GSM8K
+if [ ! -d "$SFT_DATA_DIR/gsm8k" ]; then
+    MISSING_DATASETS+=("gsm8k")
+fi
+
+# 4. words_alpha.txt
+if [ ! -f "$SFT_DATA_DIR/words_alpha.txt" ]; then
+    MISSING_DATASETS+=("words_alpha.txt")
+fi
+
+if [ ${#MISSING_DATASETS[@]} -gt 0 ]; then
+    echo "✗ 错误: 以下离线数据集未找到:"
+    for dataset in "${MISSING_DATASETS[@]}"; do
+        echo "  - $dataset"
+    done
     echo ""
     echo "请在联网 CPU worker 上运行:"
-    echo "  python runs/download_smoltalk.py"
+    echo "  python runs/download_sft_datasets.py"
     echo ""
-    echo "或设置 HF_DATASETS_CACHE 环境变量指向数据集位置"
+    echo "数据集将下载到: $SFT_DATA_DIR"
+    echo "如果已下载到其他位置，请设置环境变量:"
+    echo "  export NANOCHAT_SFT_DATA_DIR=/path/to/sft_data"
     exit 1
 fi
 
-echo "✓ smol-smoltalk 数据集已就绪"
-echo "  位置: $SMOLTALK_DIR"
+echo "✓ SmolTalk 数据集已就绪: $SFT_DATA_DIR/smol-smoltalk"
+echo "✓ MMLU 数据集已就绪: $SFT_DATA_DIR/mmlu"
+echo "✓ GSM8K 数据集已就绪: $SFT_DATA_DIR/gsm8k"
+echo "✓ words_alpha.txt 已就绪: $SFT_DATA_DIR/words_alpha.txt"
 
 echo "✓ 环境检查通过"
 
@@ -131,8 +171,12 @@ python -c "import torch; print(f'CUDA 可用: {torch.cuda.is_available()}'); pri
 # -----------------------------------------------------------------------------
 echo ""
 echo "[2/3] 开始监督微调 (SFT)..."
-echo "使用对话数据: $NANOCHAT_BASE_DIR/identity_conversations.jsonl"
-echo "使用 smol-smoltalk 数据集: $SMOLTALK_DIR"
+echo "使用离线数据集路径: $NANOCHAT_SFT_DATA_DIR"
+echo "  - SmolTalk: $NANOCHAT_SFT_DATA_DIR/smol-smoltalk"
+echo "  - MMLU: $NANOCHAT_SFT_DATA_DIR/mmlu"
+echo "  - GSM8K: $NANOCHAT_SFT_DATA_DIR/gsm8k"
+echo "  - words_alpha.txt: $NANOCHAT_SFT_DATA_DIR/words_alpha.txt"
+echo "  - identity_conversations.jsonl: $NANOCHAT_BASE_DIR/identity_conversations.jsonl"
 echo ""
 
 START_TIME=$(date +%s)
@@ -151,6 +195,17 @@ fi
 
 echo "训练参数: $SFT_ARGS"
 echo ""
+echo "检查离线模式环境变量:"
+echo "  HF_DATASETS_OFFLINE=$HF_DATASETS_OFFLINE"
+echo "  TRANSFORMERS_OFFLINE=$TRANSFORMERS_OFFLINE"
+echo "  HF_HUB_OFFLINE=$HF_HUB_OFFLINE"
+echo "  NANOCHAT_SFT_DATA_DIR=$NANOCHAT_SFT_DATA_DIR"
+echo ""
+
+# 确保环境变量传递到 torchrun
+export HF_DATASETS_OFFLINE=1
+export TRANSFORMERS_OFFLINE=1
+export HF_HUB_OFFLINE=1
 
 torchrun --standalone --nproc_per_node=$NUM_GPUS \
     -m scripts.chat_sft -- \

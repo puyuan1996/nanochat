@@ -3,6 +3,7 @@ The MMLU dataset.
 https://huggingface.co/datasets/cais/mmlu
 """
 
+import os
 from datasets import load_dataset
 from tasks.common import Task, render_mc
 
@@ -19,7 +20,26 @@ class MMLU(Task):
             assert split == "train", "auxiliary_train must be split into train"
         self.subset = subset
         self.split = split
-        self.ds = load_dataset("cais/mmlu", subset, split=split).shuffle(seed=42)
+
+        # 支持离线数据集：优先使用 NANOCHAT_SFT_DATA_DIR 环境变量指定的路径
+        cache_dir = None
+        download_mode = None
+        if os.environ.get("NANOCHAT_SFT_DATA_DIR"):
+            cache_dir = os.path.join(os.environ["NANOCHAT_SFT_DATA_DIR"], "mmlu")
+            if not os.path.exists(cache_dir):
+                print(f"Warning: NANOCHAT_SFT_DATA_DIR set but {cache_dir} not found, falling back to online")
+                cache_dir = None
+            else:
+                # 强制使用本地缓存，不尝试重新下载
+                download_mode = "reuse_cache_if_exists"
+
+        self.ds = load_dataset(
+            "cais/mmlu",
+            subset,
+            split=split,
+            cache_dir=cache_dir,
+            download_mode=download_mode
+        ).shuffle(seed=42)
         if subset == "auxiliary_train":
             # I don't understand why but the auxiliary_train rows have some weird additional 'train' wrapper
             self.ds = self.ds.map(lambda row: row['train'], remove_columns=['train'])

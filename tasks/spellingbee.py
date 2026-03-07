@@ -28,6 +28,7 @@ python -m tasks.spellingbee
 
 import re
 import random
+import os
 from tasks.common import Task
 from nanochat.common import download_file_with_lock
 
@@ -119,8 +120,19 @@ class SpellingBee(Task):
         assert split in ["train", "test"], "SpellingBee split must be train|test"
         self.size = size
         self.split = split
-        filename = WORD_LIST_URL.split("/")[-1]
-        word_list_path = download_file_with_lock(WORD_LIST_URL, filename)
+
+        # 支持离线词表：优先使用 NANOCHAT_SFT_DATA_DIR 环境变量指定的路径
+        if os.environ.get("NANOCHAT_SFT_DATA_DIR"):
+            word_list_path = os.path.join(os.environ["NANOCHAT_SFT_DATA_DIR"], "words_alpha.txt")
+            if not os.path.exists(word_list_path):
+                print(f"Warning: NANOCHAT_SFT_DATA_DIR set but {word_list_path} not found, downloading online")
+                filename = WORD_LIST_URL.split("/")[-1]
+                word_list_path = download_file_with_lock(WORD_LIST_URL, filename)
+        else:
+            # 在线下载到默认缓存目录
+            filename = WORD_LIST_URL.split("/")[-1]
+            word_list_path = download_file_with_lock(WORD_LIST_URL, filename)
+
         with open(word_list_path, 'r', encoding='utf-8') as f:
             words = [line.strip() for line in f]
         self.words = words
@@ -238,8 +250,19 @@ class SimpleSpelling(Task):
         assert split in ["train", "test"], "SpellingBee split must be train|test"
         self.size = size
         self.split = split
-        filename = WORD_LIST_URL.split("/")[-1]
-        word_list_path = download_file_with_lock(WORD_LIST_URL, filename)
+
+        # 支持离线词表：优先使用 NANOCHAT_SFT_DATA_DIR 环境变量指定的路径
+        if os.environ.get("NANOCHAT_SFT_DATA_DIR"):
+            word_list_path = os.path.join(os.environ["NANOCHAT_SFT_DATA_DIR"], "words_alpha.txt")
+            if not os.path.exists(word_list_path):
+                print(f"Warning: NANOCHAT_SFT_DATA_DIR set but {word_list_path} not found, downloading online")
+                filename = WORD_LIST_URL.split("/")[-1]
+                word_list_path = download_file_with_lock(WORD_LIST_URL, filename)
+        else:
+            # 在线下载到默认缓存目录
+            filename = WORD_LIST_URL.split("/")[-1]
+            word_list_path = download_file_with_lock(WORD_LIST_URL, filename)
+
         with open(word_list_path, 'r', encoding='utf-8') as f:
             words = [line.strip() for line in f]
         rng = random.Random(42)
